@@ -41,6 +41,8 @@ from PyQt6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QRadioButton,
+    QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTabWidget,
     QVBoxLayout,
@@ -135,7 +137,7 @@ class MainWindow(QMainWindow):
         # 初期サイズ: 画面の高さに収まる範囲で大きめに (前回のサイズが保存されていればそれを使う)
         screen = QApplication.primaryScreen()
         avail_h = screen.availableGeometry().height() if screen else 900
-        self.resize(900, max(640, min(980, int(avail_h * 0.92))))
+        self.resize(900, max(480, min(980, int(avail_h * 0.9))))
         self.settings = QSettings("adb_gui", "adb_gui")
         self.bus = Bus()
         self.bus.log.connect(self.append_log)
@@ -181,6 +183,8 @@ class MainWindow(QMainWindow):
         b = QPushButton("参照...")
         b.clicked.connect(self.browse_tools)
         self.tool_status = QLabel("")
+        # パスが長くてもウィンドウの幅を押し広げないようにする (全体はツールチップで見られる)
+        self.tool_status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         h.addWidget(self.tools_edit, 1)
         h.addWidget(b)
         v.addWidget(g)
@@ -221,17 +225,21 @@ class MainWindow(QMainWindow):
         b = QPushButton("fastboot: getvar all を保存")
         b.clicked.connect(self.do_getvar_all)
         h.addWidget(b)
-        h.addWidget(QLabel("ファイル名  adb: 機種名_シリアル.txt\nfastboot: コードネーム_シリアル.txt"))
+        h.addWidget(QLabel("ファイル名  adb: 機種名_シリアル.txt / fastboot: コードネーム_シリアル.txt"))
         h.addStretch(1)
         v.addWidget(g)
 
         # タブ
         tabs = QTabWidget()
-        tabs.addTab(self._build_push_tab(), "PC → 端末 (ドラッグ&ドロップ)")
-        tabs.addTab(self._build_pull_tab(), "端末 → PC (コピー)")
-        tabs.addTab(self._build_apps_tab(), "アプリ")
-        tabs.addTab(self._build_dump_tab(), "パーティションダンプ (su)")
-        tabs.addTab(self._build_cmd_tab(), "コマンド")
+        # 各タブはスクロール式にする (画面が小さいPCでもウィンドウを縮められ、ログが画面外に出ないように)
+        for page, label in [
+            (self._build_push_tab(), "PC → 端末 (ドラッグ&ドロップ)"),
+            (self._build_pull_tab(), "端末 → PC (コピー)"),
+            (self._build_apps_tab(), "アプリ"),
+            (self._build_dump_tab(), "パーティションダンプ (su)"),
+            (self._build_cmd_tab(), "コマンド"),
+        ]:
+            tabs.addTab(self._scrollable(page), label)
 
         # ログ (タブとの境目をドラッグして、上下の広さを自由に変えられる)
         log_box = QWidget()
@@ -259,6 +267,40 @@ class MainWindow(QMainWindow):
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setSizes([720, 110])
         v.addWidget(self.splitter, 1)
+
+    @staticmethod
+    def _scrollable(widget):
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QScrollArea.Shape.NoFrame)
+        area.setWidget(widget)
+        area.setMinimumHeight(80)
+        return area
+
+    def _fit_to_screen(self):
+        """ウィンドウが画面 (タスクバーを除く) からはみ出していたら、収まるように縮めて移動する"""
+        screen = self.screen() or QApplication.primaryScreen()
+        if not screen:
+            return
+        avail = screen.availableGeometry()
+        frame = self.frameGeometry()
+        extra_w = frame.width() - self.width()
+        extra_h = frame.height() - self.height()  # タイトルバーと枠の分
+        w = min(self.width(), avail.width() - extra_w)
+        h = min(self.height(), avail.height() - extra_h)
+        if (w, h) != (self.width(), self.height()):
+            self.resize(w, h)
+        frame = self.frameGeometry()
+        x = min(max(frame.x(), avail.left()), avail.right() - frame.width() + 1)
+        y = min(max(frame.y(), avail.top()), avail.bottom() - frame.height() + 1)
+        if (x, y) != (frame.x(), frame.y()):
+            self.move(x, y)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not getattr(self, "_fitted", False):
+            self._fitted = True
+            QTimer.singleShot(0, self._fit_to_screen)
 
     def _build_push_tab(self):
         w = QWidget()
@@ -538,9 +580,9 @@ class MainWindow(QMainWindow):
     def refresh_tool_status(self):
         a = self.find_tool("adb")
         f = self.find_tool("fastboot")
-        self.tool_status.setText(
-            f"adb: {a or '見つかりません'}\nfastboot: {f or '見つかりません'}"
-        )
+        text = f"adb: {a or '見つかりません'}    fastboot: {f or '見つかりません'}"
+        self.tool_status.setText(text)
+        self.tool_status.setToolTip(text.replace("    ", "\n"))
 
     def browse_tools(self):
         d = QFileDialog.getExistingDirectory(self, "platform-tools フォルダを選択")

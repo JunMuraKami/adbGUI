@@ -37,3 +37,11 @@ adb / fastboot は「指定したフォルダ → `adb_gui.py` の横の `platfo
 ## 注意
 
 flash / erase、システムアプリの削除、パーティションの操作は端末を起動できなくするおそれがあります。自己責任で使ってください。
+
+## ライセンス
+
+[MIT License](LICENSE)
+
+配布している exe には、次のものが同梱されています。これらにはそれぞれのライセンスが適用されます。
+- Android SDK Platform-Tools (adb / fastboot): Google
+- Qt 6 / PyQt6: LGPL / GPL (PyQt6 は GPL v3)
