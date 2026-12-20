@@ -1,0 +1,19 @@
+# ビルド成果物
+build/
+dist/
+*.exe
+__pycache__/
+*.pyc
+
+# 同梱用の platform-tools (build_exe.bat が Google から取得する)
+platform-tools/
+platform-tools.zip
+
+# 端末から取得した情報 (シリアル番号などを含む) とダンプ
+*.txt
+!requirements.txt
+*.img
+backup/
+
+# バックアップ
+*.bak*
